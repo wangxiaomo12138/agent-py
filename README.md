@@ -203,6 +203,20 @@ description: 技能描述
 
 ## 故障排查
 
+**Windows 安装报 `Failed to build uvloop`**
+
+`uvloop` 仅支持 Linux/macOS，Windows 上不能安装。请拉取最新代码后重新安装；或手动从 `agent-server-py/requirements.txt` 中删除 `uvloop` 那一行再执行 `pip install -r requirements.txt`。
+
+**Windows 手动能启动，脚本启动失败**
+
+请使用最新版 `scripts/server.ps1`（已改为直接调用 `.venv\Scripts\python.exe`，不再经 `cmd.exe` 重定向）。拉取代码后执行：
+
+```powershell
+.\scripts\server.ps1 restart
+```
+
+若仍失败，查看 `logs\server.log` 与 `logs\server.err.log`（uvicorn 日志通常在后者）。
+
 **服务无法启动**
 
 ```bash

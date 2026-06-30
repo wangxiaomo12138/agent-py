@@ -13,6 +13,7 @@ $PythonDir = Join-Path $RepoDir "agent-server-py"
 $PidFile = Join-Path $RepoDir ".agent-demo.pid"
 $LogDir = Join-Path $RepoDir "logs"
 $LogFile = Join-Path $LogDir "server.log"
+$ErrLogFile = Join-Path $LogDir "server.err.log"
 $VenvPython = Join-Path $RepoDir ".venv\Scripts\python.exe"
 $EnvFile = Join-Path $RepoDir ".env"
 
@@ -108,6 +109,39 @@ function Ensure-VirtualEnvironment {
     }
 }
 
+function Wait-ServerReady {
+    param(
+        [int]$Port,
+        [int]$MaxAttempts = 60
+    )
+
+    for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+        try {
+            Invoke-WebRequest `
+                -Uri "http://127.0.0.1:${Port}/ui" `
+                -UseBasicParsing `
+                -TimeoutSec 2 | Out-Null
+            return $true
+        } catch {
+            Start-Sleep -Milliseconds 500
+        }
+    }
+
+    return $false
+}
+
+function Show-RecentLogs {
+    foreach ($path in @($LogFile, $ErrLogFile)) {
+        if (-not (Test-Path $path)) {
+            Write-Host "Log file not found: $path"
+            continue
+        }
+
+        Write-Host "--- Last log lines ($path) ---"
+        Get-Content $path -Tail 30 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+    }
+}
+
 function Start-Server {
     param(
         [string]$BindHost,
@@ -130,33 +164,48 @@ function Start-Server {
 
     Write-Host "Starting agent-demo on ${BindHost}:${Port}..."
 
-    $arguments = @(
-        "/c",
-        "`"$VenvPython`" -m uvicorn agent_demo.main:app --host $BindHost --port $Port >> `"$LogFile`" 2>&1"
-    )
-
+    # Start uvicorn directly with venv python (avoid fragile cmd.exe quoting/redirection).
     $process = Start-Process `
-        -FilePath "cmd.exe" `
-        -ArgumentList $arguments `
+        -FilePath $VenvPython `
+        -ArgumentList @(
+            "-m", "uvicorn", "agent_demo.main:app",
+            "--host", $BindHost,
+            "--port", "$Port"
+        ) `
         -WorkingDirectory $PythonDir `
         -WindowStyle Hidden `
+        -RedirectStandardOutput $LogFile `
+        -RedirectStandardError $ErrLogFile `
         -PassThru
 
     $process.Id | Set-Content -Path $PidFile -Encoding ascii
 
-    for ($attempt = 1; $attempt -le 20; $attempt++) {
-        try {
-            Invoke-WebRequest -Uri "http://127.0.0.1:${Port}/ui" -UseBasicParsing -TimeoutSec 2 | Out-Null
-            Write-Host "Started: http://localhost:${Port}/ui"
-            Write-Host "Logs: $LogFile"
-            return
-        } catch {
-            Start-Sleep -Milliseconds 500
-        }
+    Start-Sleep -Milliseconds 300
+    if ($process.HasExited) {
+        Write-Host "Server process exited immediately (code $($process.ExitCode))."
+        Show-RecentLogs
+        exit 1
+    }
+
+    if (Wait-ServerReady -Port $Port) {
+        Write-Host "Started: http://localhost:${Port}/ui"
+        Write-Host "Logs: $LogFile (stdout), $ErrLogFile (stderr)"
+        return
+    }
+
+    if (Test-ServerRunning -Port $Port) {
+        Write-Host "Server is listening on port ${Port}, but /ui was slow to respond."
+        Write-Host "Try: http://localhost:${Port}/ui"
+        Write-Host "Logs: $LogFile (stdout), $ErrLogFile (stderr)"
+        return
     }
 
     Write-Host "Server process started, but health check timed out."
-    Write-Host "Check logs: $LogFile"
+    if ($process.HasExited) {
+        Write-Host "Process exited (code $($process.ExitCode))."
+    }
+    Write-Host "Check logs: $LogFile and $ErrLogFile"
+    Show-RecentLogs
 }
 
 function Show-Status {
