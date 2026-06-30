@@ -1,0 +1,25 @@
+{
+  "servers": [
+    {
+      "name": "demo",
+      "transport": "stdio",
+      "command": "python",
+      "args": ["examples/mcp_demo_server.py"],
+      "enabled": true
+    },
+    {
+      "name": "filesystem",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"],
+      "enabled": false
+    },
+    {
+      "name": "remote",
+      "transport": "streamable_http",
+      "url": "http://127.0.0.1:9000/mcp",
+      "headers": {},
+      "enabled": false
+    }
+  ]
+}

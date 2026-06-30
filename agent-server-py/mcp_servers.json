@@ -1,0 +1,11 @@
+{
+  "servers": [
+    {
+      "name": "demo",
+      "transport": "stdio",
+      "command": "python",
+      "args": ["examples/mcp_demo_server.py"],
+      "enabled": true
+    }
+  ]
+}
